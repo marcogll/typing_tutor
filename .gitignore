@@ -1,0 +1,8 @@
+.DS_Store
+.blood/
+.blood-store/
+build/
+dist/
+*.db
+*.db-shm
+*.db-wal

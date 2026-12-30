@@ -1,0 +1,61 @@
+namespace teclea
+
+@derive(Show) enum Msg {
+    FocusCapture
+    Event { kind: ui.InputKind, mods: ui.Mods, time_ns: u64 }
+}
+
+struct State {
+    last: str = "Haz clic en Activar captura y escribe con el teclado físico."
+    count: u64 = 0
+}
+
+fn describe(kind: ui.InputKind, mods: ui.Mods, time_ns: u64) -> str {
+    "${std.text.show(kind)} · ${std.text.show(mods)} · ${time_ns} ns"
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let theme = ui.Theme.dark()
+    let surface = v.style(ui.Style { bg: .Some(theme.bg), pad: ui.Insets.all(24.0) })
+    v.col("root", ui.Box { h: .Fill, gap: 16.0, style: surface }) { mut v =>
+        v.text("title", "Teclea · prueba de entrada", ui.StyleId.none())
+        v.text("instructions", "Registra texto, tecla, modificadores y composición en la consola.", ui.StyleId.none())
+        v.button("focus", "Activar captura", .FocusCapture)
+        v.col("capture", ui.Box { h: .Fixed(240.0), gap: 12.0 }) { mut v =>
+            v.text("last", s.last, ui.StyleId.none())
+            v.text("count", "Eventos: ${s.count}", ui.StyleId.none())
+        }
+        v.on_input(|move e| match e.kind {
+            .Key { .. } => .Send(.Event { kind: move e.kind, mods: e.mods, time_ns: e.time_ns })
+            .KeyUp { .. } => .Send(.Event { kind: move e.kind, mods: e.mods, time_ns: e.time_ns })
+            .Mods => .Send(.Event { kind: move e.kind, mods: e.mods, time_ns: e.time_ns })
+            .Text { .. } => .Send(.Event { kind: move e.kind, mods: e.mods, time_ns: e.time_ns })
+            .Composing { .. } => .Send(.Event { kind: move e.kind, mods: e.mods, time_ns: e.time_ns })
+            _ => .Pass
+        })
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .FocusCapture => cmds.focus(ui.key("root").child("capture"))
+        .Event { kind, mods, time_ns } => {
+            s.count += 1
+            s.last = describe(kind, mods, time_ns)
+            dbg(s.last.clone())
+        }
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("Teclea · captura", 760.0, 440.0, State {}, draw, on) }
+}
+
+test "text and composition remain distinguishable in the event log" {
+    let text = describe(.Text { text: "ñ" }, ui.Mods {}, 120u64)
+    let composing = describe(.Composing { text: "n", caret: 1u64 }, ui.Mods {}, 110u64)
+    assert text.contains("ñ")
+    assert composing.contains("Composing")
+    assert text.contains("120 ns")
+}
