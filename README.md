@@ -1,4 +1,4 @@
-# Teclea
+# Typing Tutor
 
 Tutor de mecanografía para macOS, definido en [PRD.md](PRD.md). Ya incluye una vista nativa de inicio, lecciones y resultados, un teclado visual US ANSI, evaluación estricta y métricas. **Es un avance de desarrollo; aún no cumple toda la v0.1 del PRD.**
 
@@ -17,7 +17,7 @@ blood test
 sh packaging/macos/build_app.sh
 ```
 
-Abre `build/Teclea.app`, inicia una lección y pulsa **Activar teclado físico**. Cada carácter correcto avanza; un error queda registrado y `Backspace` no corrige la prueba.
+Abre `build/Typing Tutor.app`, inicia una lección y pulsa **Activar teclado físico**. Cada carácter correcto avanza; un error queda registrado y `Backspace` no corrige la prueba.
 
 La captura de caracteres extendidos aún requiere completar la [matriz de entrada](docs/input-test-matrix.md). Persistencia SQLite, refuerzo, juegos y exportación siguen pendientes; consulta [decisiones técnicas](docs/technical-decisions.md).
 

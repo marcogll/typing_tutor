@@ -1,4 +1,4 @@
-namespace teclea
+namespace typing_tutor
 
 /// Pure evaluation state. Cursor is a UTF-8 byte offset into target.
 pub struct Practice {

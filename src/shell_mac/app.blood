@@ -1,4 +1,4 @@
-namespace teclea
+namespace typing_tutor
 
 @derive(Copy, Eq) enum Page { Home, Lesson, Results, Stats, Games, Settings }
 @derive(Copy, Eq) enum Language { Es, En }
@@ -104,7 +104,7 @@ fn draw_sidebar(s: AppState, mut v: ui.View<Action>) {
     let title = label_style(mut v, ink(s.light), 27.0, ui.FACE_MEDIUM)
     let small = label_style(mut v, muted(s.light), 11.0, ui.FACE_MEDIUM)
     v.col("rail", ui.Box { w: .Fixed(218.0), h: .Fill, gap: 13.0, style: rail }) { mut v =>
-        v.text("brand", "teclea.", title)
+        v.text("brand", "typing tutor.", title)
         v.text("tag", "PRECISIÓN EN CADA TECLA", small)
         v.spacer("gap", .Fixed(1.0), .Fixed(28.0))
         action_button(mut v, "home", "Inicio", s.page is .Home, s.light, .Home)
@@ -347,7 +347,7 @@ fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.C
     move cmds
 }
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("Teclea", 1180.0, 820.0, AppState {}, draw_app, on_app) }
+    provide { ui.WindowHost } { ui.run("Typing Tutor", 1180.0, 820.0, AppState {}, draw_app, on_app) }
 }
 
 test "keyboard stays inside normal and wide lesson windows" {

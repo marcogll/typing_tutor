@@ -1,4 +1,4 @@
-# PRD — Teclea
+# PRD — Typing Tutor
 ## Tutor de mecanografía de precisión para macOS
 
 | Campo | Valor |
@@ -19,11 +19,11 @@
 
 ## 1. Resumen ejecutivo
 
-**Teclea** es una aplicación de escritorio para aprender y perfeccionar mecanografía al tacto con diez dedos. Su objetivo es desarrollar precisión, velocidad y consistencia sobre un teclado físico real, con ejercicios en español e inglés.
+**Typing Tutor** es una aplicación de escritorio para aprender y perfeccionar mecanografía al tacto con diez dedos. Su objetivo es desarrollar precisión, velocidad y consistencia sobre un teclado físico real, con ejercicios en español e inglés.
 
 La experiencia prioriza teclados físicos **US ANSI** utilizados para escribir en español, incluyendo caracteres que requieren composición o modificadores: `ñ`, vocales acentuadas, `ü`, `¿` y `¡`. También contempla el layout físico **Latinoamérica**. El idioma del ejercicio y la distribución física del teclado son configuraciones independientes.
 
-Teclea combina un currículo progresivo, evaluación estricta, análisis por tecla, refuerzo adaptativo y modos de práctica libre. La aplicación debe tener una interfaz sobria y adulta, sin elementos infantiles ni estímulos visuales innecesarios.
+Typing Tutor combina un currículo progresivo, evaluación estricta, análisis por tecla, refuerzo adaptativo y modos de práctica libre. La aplicación debe tener una interfaz sobria y adulta, sin elementos infantiles ni estímulos visuales innecesarios.
 
 ### 1.1 Propuesta de valor
 
@@ -139,7 +139,7 @@ Las preferencias, sesiones, resultados, estadísticas por tecla y récords deben
 ## 4. Arquitectura y estructura del repositorio
 
 ```text
-teclea/
+typing_tutor/
 ├── package.blood
 ├── blood.lock
 ├── docs/
@@ -767,7 +767,7 @@ No copiar configuraciones de ejemplo sin verificar que correspondan a Blood v0.0
 | **2. Lecciones + UI** | Currículo, teclado US/LATAM, guía de manos, temas y pantallas principales | Flujo completo de lección y evaluación validado; gates de calidad |
 | **3. Texto propio + código + estadísticas** | Importación, normalización, packs de código, estadísticas y ajustes | Casos de texto y código exactos; persistencia validada; gates de calidad |
 | **4. Juegos** | Lluvia de palabras, contrarreloj y racha sin errores | Reglas, métricas y récords probados; gates de calidad |
-| **5. Empaquetado** | `Teclea.app` y `.dmg` para macOS 15+ Apple Silicon | Instalación, apertura, persistencia y prueba E2E; gates de calidad |
+| **5. Empaquetado** | `Typing Tutor.app` y `.dmg` para macOS 15+ Apple Silicon | Instalación, apertura, persistencia y prueba E2E; gates de calidad |
 
 ### 11.1 Fase 0 — tareas concretas
 
@@ -797,7 +797,7 @@ Fase 0 se cierra únicamente cuando:
 
 La primera versión se considera terminada cuando se cumplen todos los puntos:
 
-1. `Teclea.app` abre en macOS 15+ con Apple Silicon.
+1. `Typing Tutor.app` abre en macOS 15+ con Apple Silicon.
 2. El usuario puede completar una lección en español con un teclado US ANSI, incluyendo `ñ` y vocales acentuadas.
 3. `Backspace` no corrige, no retrocede el cursor y no elimina errores durante la práctica.
 4. El teclado visual muestra el layout físico seleccionado y la asignación de dedos.

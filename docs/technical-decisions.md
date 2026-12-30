@@ -23,7 +23,7 @@ Fuentes: `pkg/ui/README.md`, `pkg/ui/view.blood` y `pkg/ui/AGENTS.md` del tag v0
 | `blood build --dev -o build/teclea-spike-dev` | OK |
 | `./build/teclea-spike-dev` | Código 2 en esta sesión; macOS registró `IOSurfaceSharedEventAddEventListener failed: 10000003` |
 
-La prueba automatizada valida que el registro distingue texto confirmado y composición simulados. La ventana nativa de `Teclea.app` se abrió mediante la interfaz gráfica; una pulsación `a` avanzó el cursor, `Backspace` no lo retrocedió y una `x` incrementó errores sin borrar el acierto. El registro proporcionado por el usuario mostró `InputKind.Text` seguido de `InputKind.KeyUp` para letras ordinarias.
+La prueba automatizada valida que el registro distingue texto confirmado y composición simulados. La ventana nativa de la app (ahora `Typing Tutor.app`) se abrió mediante la interfaz gráfica; una pulsación `a` avanzó el cursor, `Backspace` no lo retrocedió y una `x` incrementó errores sin borrar el acierto. El registro proporcionado por el usuario mostró `InputKind.Text` seguido de `InputKind.KeyUp` para letras ordinarias.
 
 ## Limitaciones y siguiente decisión
 

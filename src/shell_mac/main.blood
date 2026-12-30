@@ -1,4 +1,4 @@
-namespace teclea
+namespace typing_tutor
 
 @derive(Show) enum Msg {
     FocusCapture
@@ -18,7 +18,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let theme = ui.Theme.dark()
     let surface = v.style(ui.Style { bg: .Some(theme.bg), pad: ui.Insets.all(24.0) })
     v.col("root", ui.Box { h: .Fill, gap: 16.0, style: surface }) { mut v =>
-        v.text("title", "Teclea · prueba de entrada", ui.StyleId.none())
+        v.text("title", "Typing Tutor · prueba de entrada", ui.StyleId.none())
         v.text("instructions", "Registra texto, tecla, modificadores y composición en la consola.", ui.StyleId.none())
         v.button("focus", "Activar captura", .FocusCapture)
         v.col("capture", ui.Box { h: .Fixed(240.0), gap: 12.0 }) { mut v =>
@@ -49,7 +49,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 pub fn spike_main() -> u8 needs { ui.WindowHost } {
-    ui.run("Teclea · captura", 760.0, 440.0, State {}, draw, on)
+    ui.run("Typing Tutor · captura", 760.0, 440.0, State {}, draw, on)
 }
 
 test "text and composition remain distinguishable in the event log" {
