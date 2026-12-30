@@ -38,6 +38,30 @@ fn line(light: bool) -> ui.Color { color(if light { 0xDCE2E8 } else { 0x232A34 }
 fn ink(light: bool) -> ui.Color { color(if light { 0x111418 } else { 0xECEFF4 }) }
 fn muted(light: bool) -> ui.Color { color(if light { 0x5B6573 } else { 0x9AA5B4 }) }
 fn green() -> ui.Color { color(0x68B69B) }
+fn finger_tint(key: str) -> ui.Color {
+    if "qaz1".contains(key) { color(0x202B35) }
+    else if "wsx2".contains(key) { color(0x26303B) }
+    else if "edc3".contains(key) { color(0x252F36) }
+    else if "rtfgvb45".contains(key) { color(0x233239) }
+    else if "yuhjnm67".contains(key) { color(0x2A3239) }
+    else if "ik,8".contains(key) { color(0x2C303A) }
+    else if "ol.9".contains(key) { color(0x302E3A) }
+    else { color(0x2C2B36) }
+}
+fn finger_name(next: str) -> str {
+    if next.is_empty() { return "—" }
+    let key = next[0..std.text.scalar_len(next.byte(0))]
+    if key == " " { "Pulgar" }
+    else if "qaz1".contains(key) { "Meñique izquierdo" }
+    else if "wsx2".contains(key) { "Anular izquierdo" }
+    else if "edc3".contains(key) { "Medio izquierdo" }
+    else if "rtfgvb45".contains(key) { "Índice izquierdo" }
+    else if "yuhjnm67".contains(key) { "Índice derecho" }
+    else if "ik,8".contains(key) { "Medio derecho" }
+    else if "ol.9".contains(key) { "Anular derecho" }
+    else if "p;:'[]/\\0-=ñ".contains(key) { "Meñique derecho" }
+    else { "Composición" }
+}
 
 fn language_name(x: Language) -> str { if x is .Es { "ESPAÑOL" } else { "ENGLISH" } }
 fn keyboard_name(x: Keyboard) -> str { if x is .Us { "US ANSI" } else { "LATAM" } }
@@ -70,7 +94,7 @@ priv fn action_button(mut v: ui.View<Action>, key: str, title: str, selected: bo
 fn metric(mut v: ui.View<Action>, key: str, title: str, value: str, light: bool) {
     let small = label_style(mut v, muted(light), 10.0, ui.FACE_MEDIUM)
     let large = label_style(mut v, ink(light), 22.0, ui.FACE_MEDIUM)
-    v.col(key, ui.Box { w: .Fixed(145.0), gap: 5.0 }) { mut v =>
+    v.col(key, ui.Box { w: .Fill, gap: 5.0 }) { mut v =>
         v.text("title", title, small)
         v.text("value", value, large)
     }
@@ -111,11 +135,11 @@ fn draw_home(s: AppState, mut v: ui.View<Action>) {
             action_button(mut v, "start", "Iniciar lección  →", true, s.light, .Start)
         }
         v.row("cards", ui.Box { gap: 14.0 }) { mut v =>
-            v.col("weak", ui.Box { w: .Fixed(280.0), gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
+            v.col("weak", ui.Box { w: .Fill, gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
                 v.text("tag", "TECLAS DÉBILES", tag)
                 v.text("desc", "Aparecerán al terminar tus primeras prácticas.", body)
             }
-            v.col("focus", ui.Box { w: .Fixed(280.0), gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
+            v.col("focus", ui.Box { w: .Fill, gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
                 v.text("tag", "TU ENFOQUE", tag)
                 v.text("desc", "Primero precisión. La velocidad llega con consistencia.", body)
             }
@@ -125,18 +149,19 @@ fn draw_home(s: AppState, mut v: ui.View<Action>) {
 fn keyboard_row(mut v: ui.View<Action>, row: u64, keys: str, next: str, light: bool) {
     let labels = keys.split("|")
     let next_char = if next.is_empty() { "" } else { next[0..std.text.scalar_len(next.byte(0))] }
-    v.row("row-${row}", ui.Box { gap: 4.0 }) { mut v =>
+    let key_size = if v.vp().w > 1000.0 { 44.0 } else { 36.0 }
+    v.row("row-${row}", ui.Box { gap: 5.0, justify: .Center }) { mut v =>
         for i in 0..labels.len() {
             let key = labels[i]
             let active = !next_char.is_empty() && key.contains(next_char)
             let style = v.style(ui.Style {
-                bg: .Some(if active { ink(light) } else { raised(light) })
+                bg: .Some(if active { ink(light) } else if light { raised(light) } else { finger_tint(key) })
                 border: .Some(if active { green() } else { line(light) })
                 border_w: if active { 2.0 } else { 1.0 }
                 radius: 6.0
             })
-            let text = label_style(mut v, if active { background(light) } else { muted(light) }, if key.len() > 1 { 11.0 } else { 14.0 }, ui.FACE_MEDIUM)
-            v.col("key-${i}", ui.Box { w: .Fixed(34.0), h: .Fixed(38.0), align: .Center, justify: .Center, style }) { mut v =>
+            let text = label_style(mut v, if active { background(light) } else { ink(light) }, if key.len() > 1 { 12.0 } else { 16.0 }, ui.FACE_MEDIUM)
+            v.col("key-${i}", ui.Box { w: .Fixed(key_size), h: .Fixed(key_size), align: .Center, justify: .Center, style }) { mut v =>
                 v.text("label", key, text)
             }
         }
@@ -145,17 +170,37 @@ fn keyboard_row(mut v: ui.View<Action>, row: u64, keys: str, next: str, light: b
 fn draw_keyboard(s: AppState, mut v: ui.View<Action>) {
     let caption = label_style(mut v, muted(s.light), 11.0, ui.FACE_MEDIUM)
     let next = if practice_done(s.practice) { "" } else { s.practice.target[s.practice.cursor..] }
-    v.col("keyboard", ui.Box { gap: 9.0, style: panel_style(mut v, s.light) }) { mut v =>
+    let wide = v.vp().w > 1000.0
+    v.col("keyboard", ui.Box { gap: 10.0, style: panel_style(mut v, s.light) }) { mut v =>
         v.text("title", "TECLADO ${keyboard_name(s.keyboard)}  ·  GUÍA FÍSICA", caption)
         keyboard_row(mut v, 0, "1|2|3|4|5|6|7|8|9|0|-|=", next, s.light)
         keyboard_row(mut v, 1, "q|w|e|r|t|y|u|i|o|p|[|]|\\", next, s.light)
         keyboard_row(mut v, 2, if s.keyboard is .Us { "a|s|d|f|g|h|j|k|l|; :|'" } else { "a|s|d|f|g|h|j|k|l|ñ|´" }, next, s.light)
         keyboard_row(mut v, 3, "z|x|c|v|b|n|m|,|.|/", next, s.light)
         let space = v.style(ui.Style { bg: .Some(if next.starts_with(" ") { ink(s.light) } else { raised(s.light) }), border: .Some(line(s.light)), border_w: 1.0, radius: 6.0 })
-        v.col("space", ui.Box { w: .Fixed(438.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: space }) { mut v =>
-            v.text("label", "ESPACIO", caption)
+        v.row("space-row", ui.Box { justify: .Center }) { mut v =>
+            v.col("space", ui.Box { w: .Fixed(if wide { 490.0 } else { 380.0 }), h: .Fixed(if wide { 44.0 } else { 38.0 }), align: .Center, justify: .Center, style: space }) { mut v =>
+                v.text("label", "ESPACIO", caption)
+            }
         }
         if s.hands { v.text("hands", "MEÑIQUE · ANULAR · MEDIO · ÍNDICE     /     ÍNDICE · MEDIO · ANULAR · MEÑIQUE", caption) }
+    }
+}
+fn draw_coach(s: AppState, mut v: ui.View<Action>) {
+    let caption = label_style(mut v, muted(s.light), 11.0, ui.FACE_MEDIUM)
+    let title = label_style(mut v, ink(s.light), 23.0, ui.FACE_MEDIUM)
+    let accent = label_style(mut v, green(), 17.0, ui.FACE_MEDIUM)
+    let next = if practice_done(s.practice) { "" } else { s.practice.target[s.practice.cursor..] }
+    let glyph = if next.is_empty() { "—" } else { next[0..std.text.scalar_len(next.byte(0))] }
+    v.col("coach", ui.Box { w: .Fixed(200.0), gap: 18.0, style: panel_style(mut v, s.light) }) { mut v =>
+        v.text("eyebrow", "SIGUIENTE MOVIMIENTO", caption)
+        v.text("glyph", if glyph == " " { "ESPACIO" } else { glyph }, title)
+        v.text("finger-label", "DEDO RECOMENDADO", caption)
+        v.text("finger", finger_name(next), accent)
+        v.text("hint-label", "REGLA DE LA PRUEBA", caption)
+        v.text("hint", "Un error no mueve el cursor. Vuelve a intentar la tecla objetivo.", caption)
+        v.text("time-label", "TIEMPO ACTIVO", caption)
+        v.text("time", "${practice_active_ms(s.practice)} ms", title)
     }
 }
 fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
@@ -167,8 +212,10 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
     let remaining = label_style(mut v, ink(s.light), 23.0, ui.FACE_REGULAR)
     let cursor = s.practice.cursor
     let target = s.practice.target
+    let preferred = if v.vp().w > 1000.0 { 1120.0 } else { 860.0 }
+    let page_width = std.num.min(preferred, std.num.max(500.0, v.vp().w - 250.0))
     let width = if cursor < target.len() { std.text.scalar_len(target.byte(cursor)) } else { 0 }
-    v.col("lesson", ui.Box { gap: 19.0 }) { mut v =>
+    v.col("lesson", ui.Box { w: .Fixed(page_width), gap: 19.0 }) { mut v =>
         v.text("tag", "LECCIÓN 0${s.lesson + 1}  /  ${language_name(s.language)}  /  ${keyboard_name(s.keyboard)}", caption)
         v.text("heading", lesson_name(s.language, s.lesson), heading)
         v.row("metrics", ui.Box { gap: 9.0, style: panel_style(mut v, s.light) }) { mut v =>
@@ -177,7 +224,7 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
             metric(mut v, "acc", "PRECISIÓN", "${(practice_accuracy(s.practice) * 100.0).round().to_u64()}%", s.light)
             metric(mut v, "err", "ERRORES", "${s.practice.error_count}", s.light)
         }
-        v.col("capture", ui.Box { h: .Fixed(170.0), gap: 14.0, style: panel_style(mut v, s.light) }) { mut v =>
+        v.col("capture", ui.Box { h: .Fixed(130.0), gap: 14.0, style: panel_style(mut v, s.light) }) { mut v =>
             v.text("prompt", "ESCRIBE EL TEXTO  ·  BACKSPACE DESACTIVADO", caption)
             v.row("text", ui.Box { gap: 0.0 }) { mut v =>
                 if cursor > 0 { v.text("done", target[0..cursor], done) }
@@ -197,7 +244,14 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
             .Composing { .. } => .Send(.Input { kind: move e.kind, time_ns: e.time_ns })
             _ => .Pass
         })
-        draw_keyboard(s, mut v)
+        if v.vp().w > 1000.0 {
+            v.row("lower", ui.Box { gap: 18.0, align: .Start }) { mut v =>
+                draw_keyboard(s, mut v)
+                draw_coach(s, mut v)
+            }
+        } else {
+            draw_keyboard(s, mut v)
+        }
         action_button(mut v, "focus", "Activar teclado físico", false, s.light, .Focus)
     }
 }
@@ -246,7 +300,7 @@ fn draw_app(s: AppState, mut v: ui.View<Action>) {
     let content = v.style(ui.Style { pad: ui.Insets.all(32.0) })
     v.row("root", ui.Box { h: .Fill, gap: 0.0, style: root }) { mut v =>
         draw_sidebar(s, mut v)
-        v.scroll("main", ui.Box { w: .Fill, h: .Fill, style: content }) { mut v =>
+        v.scroll("main", ui.Box { w: .Fill, h: .Fill, align: .Center, style: content }) { mut v =>
             match s.page {
                 .Home => draw_home(s, mut v)
                 .Lesson => draw_lesson(s, mut v)
@@ -294,4 +348,19 @@ fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.C
 }
 pub fn main() -> u8 {
     provide { ui.WindowHost } { ui.run("Teclea", 1180.0, 820.0, AppState {}, draw_app, on_app) }
+}
+
+test "keyboard stays inside normal and wide lesson windows" {
+    for width in [1180.0f32, 1680.0] {
+        let scene = ui.Scene.open<Action>(64, width, 900.0)
+        let shell = ui.Window.headless(.Dark)
+        let state = AppState { page: .Lesson, practice: practice_new(lesson_target(.Es, 0)) }
+        let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw_app)
+        let base = ui.key("root").child("main").child("lesson")
+        let keyboard = if width > 1000.0 { base.child("lower").child("keyboard") } else { base.child("keyboard") }
+        let last = keyboard.child("row-1").child("key-12")
+        let .Some(rect) = scene.rect_of(last) else { assert false; continue }
+        assert rect.x >= 218.0
+        assert rect.x + rect.w <= width
+    }
 }
