@@ -1,0 +1,107 @@
+namespace teclea
+
+/// Pure evaluation state. Cursor is a UTF-8 byte offset into target.
+pub struct Practice {
+    pub target: str = ""
+    pub cursor: u64 = 0
+    pub correct_chars: u64 = 0
+    pub error_count: u64 = 0
+    pub ignored_backspace_count: u64 = 0
+    pub max_streak: u64 = 0
+    pub streak: u64 = 0
+    pub first_ns: u64 = 0
+    pub last_ns: u64 = 0
+    pub correct_time_ms: u64 = 0
+    pub error_time_ms: u64 = 0
+    pub correct_with_latency: u64 = 0
+    pub error_with_latency: u64 = 0
+}
+
+pub fn practice_new(target: str) -> Practice { Practice { target: target.clone() } }
+
+pub fn practice_done(p: Practice) -> bool { p.cursor >= p.target.len() && p.target.len() > 0 }
+
+pub fn practice_attempts(p: Practice) -> u64 { p.correct_chars + p.error_count }
+
+pub fn practice_active_ms(p: Practice) -> u64 {
+    if p.first_ns == 0 || p.last_ns <= p.first_ns { 0 } else { (p.last_ns - p.first_ns) / 1000000 }
+}
+
+pub fn practice_backspace(mut p: Practice) { p.ignored_backspace_count += 1 }
+
+pub fn practice_type(mut p: Practice, text: str, time_ns: u64) {
+    for (at, _ch) in text.char_indices() {
+        if practice_done(p) { break }
+        let width = std.text.scalar_len(text.byte(at))
+        let typed = text[at..at + width]
+        let had_previous = p.last_ns > 0 && time_ns >= p.last_ns
+        let delta_ms = if had_previous { (time_ns - p.last_ns) / 1000000 } else { 0 }
+        if p.first_ns == 0 { p.first_ns = time_ns }
+        if p.target[p.cursor..].starts_with(typed) {
+            p.cursor += width
+            p.correct_chars += 1
+            p.streak += 1
+            if p.streak > p.max_streak { p.max_streak = p.streak }
+            if had_previous { p.correct_time_ms += delta_ms; p.correct_with_latency += 1 }
+        } else {
+            p.error_count += 1
+            p.streak = 0
+            if had_previous { p.error_time_ms += delta_ms; p.error_with_latency += 1 }
+        }
+        p.last_ns = time_ns
+    }
+}
+
+pub fn practice_accuracy(p: Practice) -> f64 {
+    let n = practice_attempts(p)
+    if n == 0 { 0.0 } else { p.correct_chars.to_f64() / n.to_f64() }
+}
+
+pub fn practice_raw_wpm(p: Practice) -> f64 {
+    let ms = practice_active_ms(p)
+    if ms == 0 { 0.0 } else { (p.correct_chars.to_f64() / 5.0) / (ms.to_f64() / 60000.0) }
+}
+
+pub fn practice_penalized_wpm(p: Practice, penalty_k: f64) -> f64 {
+    let n = practice_attempts(p)
+    if n == 0 { return 0.0 }
+    let k = if penalty_k < 0.0 { 0.0 } else { penalty_k }
+    let value = practice_raw_wpm(p) * (1.0 - k * p.error_count.to_f64() / n.to_f64())
+    if value < 0.0 { 0.0 } else { value }
+}
+
+pub fn practice_score(p: Practice, penalty_k: f64, target_wpm: f64) -> u64 {
+    let speed = if target_wpm <= 0.0 { 0.0 } else { std.num.min(100.0, practice_penalized_wpm(p, penalty_k) / target_wpm * 100.0) }
+    let n = practice_attempts(p)
+    let streak = if n == 0 { 0.0 } else { p.max_streak.to_f64() / n.to_f64() * 100.0 }
+    let score = (0.50 * practice_accuracy(p) * 100.0 + 0.35 * speed + 0.15 * streak).round()
+    std.num.clamp(score, 0.0, 100.0).to_u64()
+}
+
+test "correct text advances and an error stays recorded" {
+    let p = practice_new("niño")
+    practice_type(mut p, "n", 1000000000)
+    practice_type(mut p, "x", 1100000000)
+    assert p.cursor == 1
+    assert p.correct_chars == 1 && p.error_count == 1
+    practice_type(mut p, "iño", 1200000000)
+    assert practice_done(p)
+    assert p.correct_chars == 4 && p.error_count == 1
+}
+
+test "backspace cannot change evaluated attempts or cursor" {
+    let p = practice_new("a")
+    practice_type(mut p, "x", 1000000000)
+    practice_backspace(mut p)
+    assert p.cursor == 0 && p.error_count == 1
+    assert practice_attempts(p) == 1 && p.ignored_backspace_count == 1
+}
+
+test "empty session and zero time have zero WPM" {
+    let p = practice_new("a")
+    assert practice_accuracy(p) == 0.0
+    assert practice_raw_wpm(p) == 0.0
+    practice_type(mut p, "a", 1000000000)
+    assert practice_raw_wpm(p) == 0.0
+    assert practice_score(p, 1.5, 30.0) <= 100
+}

@@ -1,25 +1,24 @@
 # Teclea
 
-Tutor de mecanografía para macOS, definido en [PRD.md](PRD.md). El repositorio contiene por ahora el prototipo de entrada de la Fase 0. **Todavía no es la versión funcional 0.1**.
+Tutor de mecanografía para macOS, definido en [PRD.md](PRD.md). Ya incluye una vista nativa de inicio, lecciones y resultados, un teclado visual US ANSI, evaluación estricta y métricas. **Es un avance de desarrollo; aún no cumple toda la v0.1 del PRD.**
 
 ## Requisitos
 
 - macOS 15 o posterior en Apple Silicon.
 - Blood 0.0.28 y Xcode Command Line Tools 16.3 o posterior.
 
-## Compilar y probar la entrada
+## Compilar y ejecutar
 
 ```sh
 export PATH="$PWD/.blood/bin:$PATH" # si Blood se instaló en este directorio
 blood check
 blood lint
 blood test
-blood build --dev -o build/teclea-spike
-./build/teclea-spike
+sh packaging/macos/build_app.sh
 ```
 
-Haz clic en **Activar captura** y escribe en un teclado físico. La ventana y la consola muestran los eventos. La compilación `--dev` es necesaria para conservar el registro `dbg`.
+Abre `build/Teclea.app`, inicia una lección y pulsa **Activar teclado físico**. Cada carácter correcto avanza; un error queda registrado y `Backspace` no corrige la prueba.
 
-Prueba cada fila de la [matriz de entrada](docs/input-test-matrix.md) y guarda la salida de consola junto con la fuente de entrada activa de macOS. La implementación del motor depende de esta verificación; consulta [decisiones técnicas](docs/technical-decisions.md).
+La captura de caracteres extendidos aún requiere completar la [matriz de entrada](docs/input-test-matrix.md). Persistencia SQLite, refuerzo, juegos y exportación siguen pendientes; consulta [decisiones técnicas](docs/technical-decisions.md).
 
 Licencia: [MIT + No Capture License (MITNC-1.1)](LICENSE).

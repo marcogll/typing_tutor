@@ -1,0 +1,297 @@
+namespace teclea
+
+@derive(Copy, Eq) enum Page { Home, Lesson, Results, Stats, Games, Settings }
+@derive(Copy, Eq) enum Language { Es, En }
+@derive(Copy, Eq) enum Keyboard { Us, Latam }
+
+enum Action {
+    Home
+    Stats
+    Games
+    Settings
+    Start
+    Next
+    Focus
+    Language
+    Keyboard
+    Theme
+    Hands
+    Input { kind: ui.InputKind, time_ns: u64 }
+}
+
+struct AppState {
+    page: Page = .Home
+    language: Language = .Es
+    keyboard: Keyboard = .Us
+    light: bool = false
+    hands: bool = true
+    lesson: u64 = 0
+    practice: Practice = Practice {}
+    composing: str = ""
+}
+
+fn color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+fn background(light: bool) -> ui.Color { color(if light { 0xF6F7F9 } else { 0x0B0D10 }) }
+fn panel(light: bool) -> ui.Color { color(if light { 0xFFFFFF } else { 0x12161C }) }
+fn raised(light: bool) -> ui.Color { color(if light { 0xEEF2F6 } else { 0x181E27 }) }
+fn line(light: bool) -> ui.Color { color(if light { 0xDCE2E8 } else { 0x232A34 }) }
+fn ink(light: bool) -> ui.Color { color(if light { 0x111418 } else { 0xECEFF4 }) }
+fn muted(light: bool) -> ui.Color { color(if light { 0x5B6573 } else { 0x9AA5B4 }) }
+fn green() -> ui.Color { color(0x68B69B) }
+
+fn language_name(x: Language) -> str { if x is .Es { "ESPAÑOL" } else { "ENGLISH" } }
+fn keyboard_name(x: Keyboard) -> str { if x is .Us { "US ANSI" } else { "LATAM" } }
+fn lesson_name(x: Language, n: u64) -> str {
+    if n == 0 { if x is .Es { "Fila base · ritmo y precisión" } else { "Home row · rhythm and precision" } }
+    else if n == 1 { if x is .Es { "Fila superior · alcance" } else { "Top row · reach" } }
+    else { if x is .Es { "Español · caracteres especiales" } else { "Punctuation · control" } }
+}
+fn lesson_target(x: Language, n: u64) -> str {
+    if n == 0 { if x is .Es { "asdf jklñ  sala  fila  las  alas" } else { "asdf jkl;  fall  ask  flask  salad" } }
+    else if n == 1 { if x is .Es { "quiero practicar con ritmo y precisión" } else { "type with steady hands and clear focus" } }
+    else { if x is .Es { "niño  á é í ó ú  pingüino  ¿qué?  ¡sí!" } else { "{ } [ ] ( )  + - =  / \\  ; :" } }
+}
+
+fn label_style(mut v: ui.View<Action>, rgb: ui.Color, size: f32, face: u8) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(rgb), font: ui.Font.sized(size, face) })
+}
+fn panel_style(mut v: ui.View<Action>, light: bool) -> ui.StyleId {
+    v.style(ui.Style { bg: .Some(panel(light)), border: .Some(line(light)), border_w: 1.0, radius: 12.0, pad: ui.Insets.all(20.0) })
+}
+priv fn action_button(mut v: ui.View<Action>, key: str, title: str, selected: bool, light: bool, move msg: Action) {
+    let style = v.style(ui.Style {
+        bg: .Some(if selected { ink(light) } else { raised(light) })
+        color: .Some(if selected { background(light) } else { ink(light) })
+        border: .Some(line(light)), border_w: 1.0, radius: 8.0
+        pad: ui.Insets.xy(14.0, 9.0), font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+    })
+    v.button_styled(key, title, style, move msg)
+}
+fn metric(mut v: ui.View<Action>, key: str, title: str, value: str, light: bool) {
+    let small = label_style(mut v, muted(light), 10.0, ui.FACE_MEDIUM)
+    let large = label_style(mut v, ink(light), 22.0, ui.FACE_MEDIUM)
+    v.col(key, ui.Box { w: .Fixed(145.0), gap: 5.0 }) { mut v =>
+        v.text("title", title, small)
+        v.text("value", value, large)
+    }
+}
+fn draw_sidebar(s: AppState, mut v: ui.View<Action>) {
+    let rail = v.style(ui.Style { bg: .Some(panel(s.light)), border: .Some(line(s.light)), border_w: 1.0, pad: ui.Insets.all(22.0) })
+    let title = label_style(mut v, ink(s.light), 27.0, ui.FACE_MEDIUM)
+    let small = label_style(mut v, muted(s.light), 11.0, ui.FACE_MEDIUM)
+    v.col("rail", ui.Box { w: .Fixed(218.0), h: .Fill, gap: 13.0, style: rail }) { mut v =>
+        v.text("brand", "teclea.", title)
+        v.text("tag", "PRECISIÓN EN CADA TECLA", small)
+        v.spacer("gap", .Fixed(1.0), .Fixed(28.0))
+        action_button(mut v, "home", "Inicio", s.page is .Home, s.light, .Home)
+        action_button(mut v, "lessons", "Lecciones", s.page is .Lesson, s.light, .Start)
+        action_button(mut v, "stats", "Estadísticas", s.page is .Stats, s.light, .Stats)
+        action_button(mut v, "games", "Juegos", s.page is .Games, s.light, .Games)
+        action_button(mut v, "settings", "Ajustes", s.page is .Settings, s.light, .Settings)
+        v.spacer("space", .Fixed(1.0), .Fixed(20.0))
+        v.text("version", "BLOOD 0.0.28  ·  LOCAL", small)
+    }
+}
+fn draw_home(s: AppState, mut v: ui.View<Action>) {
+    let h = label_style(mut v, ink(s.light), 31.0, ui.FACE_MEDIUM)
+    let body = label_style(mut v, muted(s.light), 15.0, ui.FACE_REGULAR)
+    let tag = label_style(mut v, green(), 11.0, ui.FACE_MEDIUM)
+    v.col("home", ui.Box { gap: 22.0 }) { mut v =>
+        v.text("tag", "ENTRENA CON INTENCIÓN", tag)
+        v.text("headline", "Aprende a escribir con precisión.", h)
+        v.text("copy", "Lecciones progresivas para dominar el teclado físico sin esconder los errores.", body)
+        v.row("choices", ui.Box { gap: 10.0 }) { mut v =>
+            action_button(mut v, "language", "Idioma: ${language_name(s.language)}", false, s.light, .Language)
+            action_button(mut v, "keyboard", "Teclado: ${keyboard_name(s.keyboard)}", false, s.light, .Keyboard)
+        }
+        v.col("resume", ui.Box { gap: 14.0, style: panel_style(mut v, s.light) }) { mut v =>
+            v.text("tag", "CONTINUAR APRENDIENDO", tag)
+            v.text("name", lesson_name(s.language, s.lesson), h)
+            v.text("desc", "Escribe en orden. Cada error cuenta y Backspace no corrige la prueba.", body)
+            action_button(mut v, "start", "Iniciar lección  →", true, s.light, .Start)
+        }
+        v.row("cards", ui.Box { gap: 14.0 }) { mut v =>
+            v.col("weak", ui.Box { w: .Fixed(280.0), gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
+                v.text("tag", "TECLAS DÉBILES", tag)
+                v.text("desc", "Aparecerán al terminar tus primeras prácticas.", body)
+            }
+            v.col("focus", ui.Box { w: .Fixed(280.0), gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
+                v.text("tag", "TU ENFOQUE", tag)
+                v.text("desc", "Primero precisión. La velocidad llega con consistencia.", body)
+            }
+        }
+    }
+}
+fn keyboard_row(mut v: ui.View<Action>, row: u64, keys: str, next: str, light: bool) {
+    let labels = keys.split("|")
+    let next_char = if next.is_empty() { "" } else { next[0..std.text.scalar_len(next.byte(0))] }
+    v.row("row-${row}", ui.Box { gap: 4.0 }) { mut v =>
+        for i in 0..labels.len() {
+            let key = labels[i]
+            let active = !next_char.is_empty() && key.contains(next_char)
+            let style = v.style(ui.Style {
+                bg: .Some(if active { ink(light) } else { raised(light) })
+                border: .Some(if active { green() } else { line(light) })
+                border_w: if active { 2.0 } else { 1.0 }
+                radius: 6.0
+            })
+            let text = label_style(mut v, if active { background(light) } else { muted(light) }, if key.len() > 1 { 11.0 } else { 14.0 }, ui.FACE_MEDIUM)
+            v.col("key-${i}", ui.Box { w: .Fixed(34.0), h: .Fixed(38.0), align: .Center, justify: .Center, style }) { mut v =>
+                v.text("label", key, text)
+            }
+        }
+    }
+}
+fn draw_keyboard(s: AppState, mut v: ui.View<Action>) {
+    let caption = label_style(mut v, muted(s.light), 11.0, ui.FACE_MEDIUM)
+    let next = if practice_done(s.practice) { "" } else { s.practice.target[s.practice.cursor..] }
+    v.col("keyboard", ui.Box { gap: 9.0, style: panel_style(mut v, s.light) }) { mut v =>
+        v.text("title", "TECLADO ${keyboard_name(s.keyboard)}  ·  GUÍA FÍSICA", caption)
+        keyboard_row(mut v, 0, "1|2|3|4|5|6|7|8|9|0|-|=", next, s.light)
+        keyboard_row(mut v, 1, "q|w|e|r|t|y|u|i|o|p|[|]|\\", next, s.light)
+        keyboard_row(mut v, 2, if s.keyboard is .Us { "a|s|d|f|g|h|j|k|l|; :|'" } else { "a|s|d|f|g|h|j|k|l|ñ|´" }, next, s.light)
+        keyboard_row(mut v, 3, "z|x|c|v|b|n|m|,|.|/", next, s.light)
+        let space = v.style(ui.Style { bg: .Some(if next.starts_with(" ") { ink(s.light) } else { raised(s.light) }), border: .Some(line(s.light)), border_w: 1.0, radius: 6.0 })
+        v.col("space", ui.Box { w: .Fixed(438.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: space }) { mut v =>
+            v.text("label", "ESPACIO", caption)
+        }
+        if s.hands { v.text("hands", "MEÑIQUE · ANULAR · MEDIO · ÍNDICE     /     ÍNDICE · MEDIO · ANULAR · MEÑIQUE", caption) }
+    }
+}
+fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
+    let heading = label_style(mut v, ink(s.light), 27.0, ui.FACE_MEDIUM)
+    let caption = label_style(mut v, muted(s.light), 11.0, ui.FACE_MEDIUM)
+    let done = label_style(mut v, green(), 23.0, ui.FACE_REGULAR)
+    let current = v.style(ui.Style { bg: .Some(ink(s.light)), radius: 3.0, pad: ui.Insets.xy(2.0, 0.0) })
+    let current_ink = label_style(mut v, background(s.light), 23.0, ui.FACE_MEDIUM)
+    let remaining = label_style(mut v, ink(s.light), 23.0, ui.FACE_REGULAR)
+    let cursor = s.practice.cursor
+    let target = s.practice.target
+    let width = if cursor < target.len() { std.text.scalar_len(target.byte(cursor)) } else { 0 }
+    v.col("lesson", ui.Box { gap: 19.0 }) { mut v =>
+        v.text("tag", "LECCIÓN 0${s.lesson + 1}  /  ${language_name(s.language)}  /  ${keyboard_name(s.keyboard)}", caption)
+        v.text("heading", lesson_name(s.language, s.lesson), heading)
+        v.row("metrics", ui.Box { gap: 9.0, style: panel_style(mut v, s.light) }) { mut v =>
+            metric(mut v, "raw", "WPM BRUTO", "${practice_raw_wpm(s.practice).round().to_u64()}", s.light)
+            metric(mut v, "net", "WPM NETO", "${practice_penalized_wpm(s.practice, 1.5).round().to_u64()}", s.light)
+            metric(mut v, "acc", "PRECISIÓN", "${(practice_accuracy(s.practice) * 100.0).round().to_u64()}%", s.light)
+            metric(mut v, "err", "ERRORES", "${s.practice.error_count}", s.light)
+        }
+        v.col("capture", ui.Box { h: .Fixed(170.0), gap: 14.0, style: panel_style(mut v, s.light) }) { mut v =>
+            v.text("prompt", "ESCRIBE EL TEXTO  ·  BACKSPACE DESACTIVADO", caption)
+            v.row("text", ui.Box { gap: 0.0 }) { mut v =>
+                if cursor > 0 { v.text("done", target[0..cursor], done) }
+                if width > 0 {
+                    v.col("current", ui.Box { w: .Hug, style: current }) { mut v =>
+                        v.text("glyph", target[cursor..cursor + width], current_ink)
+                    }
+                }
+                if cursor + width < target.len() { v.text("rest", target[cursor + width..], remaining) }
+            }
+            v.text("detail", "${s.practice.correct_chars} aciertos  ·  ${s.practice.error_count} errores  ·  ${s.practice.correct_time_ms} ms correctos / ${s.practice.error_time_ms} ms en errores", caption)
+            if !s.composing.is_empty() { v.text("composing", "Componiendo: ${s.composing}", caption) }
+        }
+        v.on_input(|move e| match e.kind {
+            .Key { .. } => .Send(.Input { kind: move e.kind, time_ns: e.time_ns })
+            .Text { .. } => .Send(.Input { kind: move e.kind, time_ns: e.time_ns })
+            .Composing { .. } => .Send(.Input { kind: move e.kind, time_ns: e.time_ns })
+            _ => .Pass
+        })
+        draw_keyboard(s, mut v)
+        action_button(mut v, "focus", "Activar teclado físico", false, s.light, .Focus)
+    }
+}
+fn draw_results(s: AppState, mut v: ui.View<Action>) {
+    let h = label_style(mut v, ink(s.light), 30.0, ui.FACE_MEDIUM)
+    let body = label_style(mut v, muted(s.light), 15.0, ui.FACE_REGULAR)
+    v.col("results", ui.Box { gap: 18.0 }) { mut v =>
+        v.text("tag", "LECCIÓN TERMINADA", label_style(mut v, green(), 11.0, ui.FACE_MEDIUM))
+        v.text("heading", "Tu sesión, en detalle.", h)
+        v.row("metrics", ui.Box { gap: 10.0, style: panel_style(mut v, s.light) }) { mut v =>
+            metric(mut v, "score", "SCORE", "${practice_score(s.practice, 1.5, 30.0)} / 100", s.light)
+            metric(mut v, "net", "WPM NETO", "${practice_penalized_wpm(s.practice, 1.5).round().to_u64()}", s.light)
+            metric(mut v, "acc", "PRECISIÓN", "${(practice_accuracy(s.practice) * 100.0).round().to_u64()}%", s.light)
+            metric(mut v, "err", "ERRORES", "${s.practice.error_count}", s.light)
+        }
+        v.text("time", "Tiempo activo: ${practice_active_ms(s.practice)} ms  ·  Aciertos: ${s.practice.correct_time_ms} ms  ·  Errores: ${s.practice.error_time_ms} ms", body)
+        v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
+            action_button(mut v, "retry", "Repetir lección", false, s.light, .Start)
+            action_button(mut v, "next", "Siguiente lección  →", true, s.light, .Next)
+        }
+    }
+}
+fn draw_other(s: AppState, mut v: ui.View<Action>) {
+    let h = label_style(mut v, ink(s.light), 30.0, ui.FACE_MEDIUM)
+    let body = label_style(mut v, muted(s.light), 15.0, ui.FACE_REGULAR)
+    v.col("other", ui.Box { gap: 18.0 }) { mut v =>
+        if s.page is .Stats {
+            v.text("heading", "Estadísticas", h)
+            v.text("body", "Completa lecciones para ver evolución, precisión y teclas débiles.", body)
+        } else if s.page is .Games {
+            v.text("heading", "Juegos de precisión", h)
+            v.text("body", "Lluvia de palabras · Contrarreloj · Racha sin errores", body)
+            v.text("status", "En desarrollo", body)
+        } else {
+            v.text("heading", "Ajustes", h)
+            action_button(mut v, "language", "Idioma: ${language_name(s.language)}", false, s.light, .Language)
+            action_button(mut v, "keyboard", "Teclado: ${keyboard_name(s.keyboard)}", false, s.light, .Keyboard)
+            action_button(mut v, "theme", if s.light { "Tema: claro" } else { "Tema: oscuro" }, false, s.light, .Theme)
+            action_button(mut v, "hands", if s.hands { "Guía de manos: visible" } else { "Guía de manos: oculta" }, false, s.light, .Hands)
+            v.text("privacy", "Datos locales · Sin cuenta · Sin telemetría", body)
+        }
+    }
+}
+fn draw_app(s: AppState, mut v: ui.View<Action>) {
+    let root = v.style(ui.Style { bg: .Some(background(s.light)) })
+    let content = v.style(ui.Style { pad: ui.Insets.all(32.0) })
+    v.row("root", ui.Box { h: .Fill, gap: 0.0, style: root }) { mut v =>
+        draw_sidebar(s, mut v)
+        v.scroll("main", ui.Box { w: .Fill, h: .Fill, style: content }) { mut v =>
+            match s.page {
+                .Home => draw_home(s, mut v)
+                .Lesson => draw_lesson(s, mut v)
+                .Results => draw_results(s, mut v)
+                _ => draw_other(s, mut v)
+            }
+        }
+    }
+}
+fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.Cmds<Action> {
+    match msg {
+        .Home => s.page = .Home
+        .Stats => s.page = .Stats
+        .Games => s.page = .Games
+        .Settings => s.page = .Settings
+        .Language => s.language = if s.language is .Es { .En } else { .Es }
+        .Keyboard => s.keyboard = if s.keyboard is .Us { .Latam } else { .Us }
+        .Theme => s.light = !s.light
+        .Hands => s.hands = !s.hands
+        .Start => {
+            s.practice = practice_new(lesson_target(s.language, s.lesson))
+            s.composing = ""
+            s.page = .Lesson
+            cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
+        }
+        .Next => {
+            s.lesson = if s.lesson < 2 { s.lesson + 1 } else { 0 }
+            s.practice = practice_new(lesson_target(s.language, s.lesson))
+            s.page = .Lesson
+            cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
+        }
+        .Focus => cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
+        .Input { kind, time_ns } => {
+            match kind {
+                .Text { text } => practice_type(mut s.practice, text, time_ns)
+                .Key { key: .Space, .. } => practice_type(mut s.practice, " ", time_ns)
+                .Key { key: .Backspace, .. } => practice_backspace(mut s.practice)
+                .Composing { text, .. } => s.composing = text.clone()
+                _ => {}
+            }
+            if practice_done(s.practice) { s.page = .Results }
+        }
+    }
+    move cmds
+}
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("Teclea", 1180.0, 820.0, AppState {}, draw_app, on_app) }
+}

@@ -10,7 +10,7 @@ struct State {
     count: u64 = 0
 }
 
-fn describe(kind: ui.InputKind, mods: ui.Mods, time_ns: u64) -> str {
+priv fn describe(kind: ui.InputKind, mods: ui.Mods, time_ns: u64) -> str {
     "${std.text.show(kind)} · ${std.text.show(mods)} · ${time_ns} ns"
 }
 
@@ -48,8 +48,8 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     move cmds
 }
 
-pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("Teclea · captura", 760.0, 440.0, State {}, draw, on) }
+pub fn spike_main() -> u8 needs { ui.WindowHost } {
+    ui.run("Teclea · captura", 760.0, 440.0, State {}, draw, on)
 }
 
 test "text and composition remain distinguishable in the event log" {

@@ -1,6 +1,6 @@
 # Decisiones técnicas y evidencia
 
-Fecha: 2026-12-30. Blood 0.0.28, macOS arm64. Estado: Fase 0 abierta.
+Fecha: 2026-12-30. Blood 0.0.28, macOS arm64. Estado: entrada básica comprobada; caracteres extendidos pendientes.
 
 ## APIs confirmadas
 
@@ -23,8 +23,8 @@ Fuentes: `pkg/ui/README.md`, `pkg/ui/view.blood` y `pkg/ui/AGENTS.md` del tag v0
 | `blood build --dev -o build/teclea-spike-dev` | OK |
 | `./build/teclea-spike-dev` | Código 2 en esta sesión; macOS registró `IOSurfaceSharedEventAddEventListener failed: 10000003` |
 
-La prueba automatizada valida que el registro distingue texto confirmado y composición simulados. No valida entrada física.
+La prueba automatizada valida que el registro distingue texto confirmado y composición simulados. La ventana nativa de `Teclea.app` se abrió mediante la interfaz gráfica; una pulsación `a` avanzó el cursor, `Backspace` no lo retrocedió y una `x` incrementó errores sin borrar el acierto. El registro proporcionado por el usuario mostró `InputKind.Text` seguido de `InputKind.KeyUp` para letras ordinarias.
 
 ## Limitaciones y siguiente decisión
 
-Esta sesión no pudo abrir la ventana nativa. Faltan las pruebas de teclado físico, dead keys, repetición y caracteres extendidos de la matriz. No hay evidencia de que macOS entregue cada carácter como `Text` ni de la secuencia de composición bajo la fuente US ANSI. La estrategia prevista es preferir `Text` confirmado y usar el estado `Composing` solo como indicador; debe ratificarse con eventos reales. No se ha implementado el core, SQLite ni el empaquetado porque el PRD exige cerrar esta fase primero.
+La ejecución directa del binario desde el proceso de herramientas falló por `IOSurface`; el lanzamiento gráfico del paquete `.app` sí abrió la ventana. Faltan pruebas de dead keys, repetición y caracteres extendidos de la matriz. El motor actual cuenta `Text` confirmado y usa `Composing` solo como indicador; debe ratificarse con eventos reales para español extendido. El teclado US ANSI muestra la tecla física `; :`, mientras el texto objetivo puede contener `ñ`. La variante LATAM requiere validación física. El core básico está implementado; SQLite, refuerzo, juegos y distribución final siguen pendientes.
