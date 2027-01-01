@@ -56,7 +56,7 @@ fn finger_tint(key: str) -> ui.Color {
     else if "ol.9".contains(key) { color(0x302E3A) }
     else { color(0x2C2B36) }
 }
-fn finger_name(next: str) -> str {
+fn finger_name(next: str, keyboard: Keyboard) -> str {
     if next.is_empty() { return "—" }
     let key = next[0..std.text.scalar_len(next.byte(0))]
     if key == " " { "Pulgar" }
@@ -67,6 +67,7 @@ fn finger_name(next: str) -> str {
     else if "yuhjnm67".contains(key) { "Índice derecho" }
     else if "ik,8".contains(key) { "Medio derecho" }
     else if "ol.9".contains(key) { "Anular derecho" }
+    else if key == "ñ" && keyboard is .Us { "Composición" }
     else if "p;:'[]/\\0-=ñ".contains(key) { "Meñique derecho" }
     else { "Composición" }
 }
@@ -78,8 +79,8 @@ fn lesson_name(x: Language, n: u64) -> str {
     else if n == 1 { if x is .Es { "Fila superior · alcance" } else { "Top row · reach" } }
     else { if x is .Es { "Español · caracteres especiales" } else { "Punctuation · control" } }
 }
-fn lesson_target(x: Language, n: u64) -> str {
-    if n == 0 { if x is .Es { "asdf jklñ  sala  fila  las  alas" } else { "asdf jkl;  fall  ask  flask  salad" } }
+fn lesson_target(x: Language, keyboard: Keyboard, n: u64) -> str {
+    if n == 0 { if x is .Es { if keyboard is .Us { "asdf jkl;  sala  fila  las  alas" } else { "asdf jklñ  sala  fila  las  alas" } } else { "asdf jkl;  fall  ask  flask  salad" } }
     else if n == 1 { if x is .Es { "quiero practicar con ritmo y precisión" } else { "type with steady hands and clear focus" } }
     else { if x is .Es { "niño  á é í ó ú  pingüino  ¿qué?  ¡sí!" } else { "{ } [ ] ( )  + - =  / \\  ; :" } }
 }
@@ -207,7 +208,7 @@ fn draw_coach(s: AppState, mut v: ui.View<Action>) {
         v.text("eyebrow", "SIGUIENTE MOVIMIENTO", caption)
         v.text("glyph", if glyph == " " { "ESPACIO" } else { glyph }, title)
         v.text("finger-label", "DEDO RECOMENDADO", caption)
-        v.text("finger", finger_name(next), accent)
+        v.text("finger", finger_name(next, s.keyboard), accent)
         v.text("hint-label", "REGLA DE LA PRUEBA", caption)
         v.text("hint", "Un error no mueve el cursor. Vuelve a intentar la tecla objetivo.", caption)
         v.text("time-label", "TIEMPO ACTIVO", caption)
@@ -236,7 +237,9 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
             metric(mut v, "err", "ERRORES", "${s.practice.error_count}", s.light)
         }
         v.col("capture", ui.Box { h: .Fixed(130.0), gap: 14.0, style: panel_style(mut v, s.light) }) { mut v =>
-            v.text("prompt", if s.practice.paused_at_ns != 0 { "PAUSA  ·  REANUDA PARA CONTINUAR" } else { "ESCRIBE EL TEXTO  ·  BACKSPACE DESACTIVADO" }, caption)
+            v.text("prompt", if s.practice.paused_at_ns != 0 { "PAUSA  ·  REANUDA PARA CONTINUAR" }
+                else if s.keyboard is .Us && width > 0 && target[cursor..cursor + width] == "ñ" { "Ñ EN US ANSI  ·  USA COMPOSICIÓN" }
+                else { "ESCRIBE EL TEXTO  ·  BACKSPACE DESACTIVADO" }, caption)
             v.row("text", ui.Box { gap: 0.0 }) { mut v =>
                 if cursor > 0 { v.text("done", target[0..cursor], done) }
                 if width > 0 {
@@ -384,7 +387,7 @@ fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.C
         .Hands => { s.hands = !s.hands; s.storage_ok = persist_settings(s) }
         .Start => {
             s.reinforcement = false
-            s.practice = practice_new(lesson_target(s.language, s.lesson))
+            s.practice = practice_new(lesson_target(s.language, s.keyboard, s.lesson))
             s.composing = ""
             s.page = .Lesson
             cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
@@ -392,7 +395,7 @@ fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.C
         .Next => {
             s.reinforcement = false
             s.lesson = if s.lesson < 2 { s.lesson + 1 } else { 0 }
-            s.practice = practice_new(lesson_target(s.language, s.lesson))
+            s.practice = practice_new(lesson_target(s.language, s.keyboard, s.lesson))
             s.page = .Lesson
             cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
         }
@@ -453,7 +456,7 @@ test "keyboard stays inside normal and wide lesson windows" {
     for width in [1180.0f32, 1680.0] {
         let scene = ui.Scene.open<Action>(64, width, 900.0)
         let shell = ui.Window.headless(.Dark)
-        let state = AppState { page: .Lesson, practice: practice_new(lesson_target(.Es, 0)) }
+        let state = AppState { page: .Lesson, practice: practice_new(lesson_target(.Es, .Us, 0)) }
         let _ = scene.step_with(state, mut shell, ui.OutlineText {}, draw_app)
         let base = ui.key("root").child("main").child("lesson")
         let keyboard = if width > 1000.0 { base.child("lower").child("keyboard") } else { base.child("keyboard") }
@@ -462,4 +465,12 @@ test "keyboard stays inside normal and wide lesson windows" {
         assert rect.x >= 218.0
         assert rect.x + rect.w <= width
     }
+}
+
+test "Spanish home row on US ANSI uses semicolon and reserves enye for later" {
+    assert lesson_target(.Es, .Us, 0).contains("jkl;")
+    assert !lesson_target(.Es, .Us, 0).contains("ñ")
+    assert lesson_target(.Es, .Latam, 0).contains("jklñ")
+    assert lesson_target(.Es, .Us, 2).contains("ñ")
+    assert finger_name("ñ", .Us) == "Composición"
 }
