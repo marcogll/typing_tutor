@@ -34,3 +34,5 @@ La ejecución directa del binario desde el proceso de herramientas falló por `I
 `bsqlite` se añadió desde el tag v0.0.28 de Blood. La migración `user_version = 1` crea `settings`, `sessions`, `key_stats`, `session_keys` y `game_records`. La base vive en `~/Library/Application Support/Typing Tutor/data.db`. La escritura de una sesión y sus agregados por tecla usa una transacción. La app guarda preferencias al cambiarlas y solo guarda sesiones al terminarlas. La prueba de SQLite cierra y reabre la base para comprobar ajustes, sesión y estadísticas por tecla. Una prueba de la app empaquetada completó una lección y confirmó que el contador de sesiones persiste tras reiniciar.
 
 El refuerzo se genera a partir de teclas con al menos dos intentos y algún error. Faltan calibración del umbral, historial detallado, exportación y reconstrucción automática de agregados.
+
+La pausa usa el reloj monótono y descuenta su duración del WPM y de la latencia del siguiente intento. Los intentos durante la pausa se ignoran. Una prueba unitaria comprueba el descuento exacto y una prueba en la ventana confirmó que la captura se detiene y se reanuda.

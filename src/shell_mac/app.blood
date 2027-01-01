@@ -12,6 +12,8 @@ enum Action {
     Start
     Next
     Reinforce
+    Pause
+    Resume
     Focus
     Language
     Keyboard
@@ -234,7 +236,7 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
             metric(mut v, "err", "ERRORES", "${s.practice.error_count}", s.light)
         }
         v.col("capture", ui.Box { h: .Fixed(130.0), gap: 14.0, style: panel_style(mut v, s.light) }) { mut v =>
-            v.text("prompt", "ESCRIBE EL TEXTO  ·  BACKSPACE DESACTIVADO", caption)
+            v.text("prompt", if s.practice.paused_at_ns != 0 { "PAUSA  ·  REANUDA PARA CONTINUAR" } else { "ESCRIBE EL TEXTO  ·  BACKSPACE DESACTIVADO" }, caption)
             v.row("text", ui.Box { gap: 0.0 }) { mut v =>
                 if cursor > 0 { v.text("done", target[0..cursor], done) }
                 if width > 0 {
@@ -261,7 +263,11 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
         } else {
             draw_keyboard(s, mut v)
         }
-        action_button(mut v, "focus", "Activar teclado físico", false, s.light, .Focus)
+        v.row("controls", ui.Box { gap: 10.0 }) { mut v =>
+            action_button(mut v, "focus", "Activar teclado físico", false, s.light, .Focus)
+            if s.practice.paused_at_ns != 0 { action_button(mut v, "resume", "Reanudar", true, s.light, .Resume) }
+            else { action_button(mut v, "pause", "Pausar", false, s.light, .Pause) }
+        }
     }
 }
 fn draw_results(s: AppState, mut v: ui.View<Action>) {
@@ -400,6 +406,8 @@ fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.C
                 cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
             }
         }
+        .Pause => practice_pause(mut s.practice, std.sys.Clock.now())
+        .Resume => { practice_resume(mut s.practice, std.sys.Clock.now()); cmds.focus(ui.key("root").child("main").child("lesson").child("capture")) }
         .Focus => cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
         .Input { kind, time_ns } => {
             match kind {

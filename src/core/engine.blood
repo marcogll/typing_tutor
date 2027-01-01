@@ -18,6 +18,9 @@ pub struct Practice {
     pub streak: u64 = 0
     pub first_ns: u64 = 0
     pub last_ns: u64 = 0
+    pub paused_at_ns: u64 = 0
+    pub paused_total_ns: u64 = 0
+    pub paused_total_at_last_ns: u64 = 0
     pub correct_time_ms: u64 = 0
     pub error_time_ms: u64 = 0
     pub correct_with_latency: u64 = 0
@@ -42,12 +45,25 @@ pub fn practice_done(p: Practice) -> bool { p.cursor >= p.target.len() && p.targ
 pub fn practice_attempts(p: Practice) -> u64 { p.correct_chars + p.error_count }
 
 pub fn practice_active_ms(p: Practice) -> u64 {
-    if p.first_ns == 0 || p.last_ns <= p.first_ns { 0 } else { (p.last_ns - p.first_ns) / 1000000 }
+    if p.first_ns == 0 || p.last_ns <= p.first_ns { return 0 }
+    let elapsed = p.last_ns - p.first_ns
+    if elapsed <= p.paused_total_at_last_ns { 0 } else { (elapsed - p.paused_total_at_last_ns) / 1000000 }
+}
+
+pub fn practice_pause(mut p: Practice, time_ns: u64) {
+    if p.paused_at_ns == 0 && !practice_done(p) { p.paused_at_ns = time_ns }
+}
+
+pub fn practice_resume(mut p: Practice, time_ns: u64) {
+    if p.paused_at_ns == 0 { return }
+    if p.first_ns > 0 && time_ns >= p.paused_at_ns { p.paused_total_ns += time_ns - p.paused_at_ns }
+    p.paused_at_ns = 0
 }
 
 pub fn practice_backspace(mut p: Practice) { p.ignored_backspace_count += 1 }
 
 pub fn practice_type(mut p: Practice, text: str, time_ns: u64) {
+    if p.paused_at_ns != 0 { return }
     for (at, _ch) in text.char_indices() {
         if practice_done(p) { break }
         let width = std.text.scalar_len(text.byte(at))
@@ -55,7 +71,9 @@ pub fn practice_type(mut p: Practice, text: str, time_ns: u64) {
         let expected_width = std.text.scalar_len(p.target.byte(p.cursor))
         let expected = p.target[p.cursor..p.cursor + expected_width]
         let had_previous = p.last_ns > 0 && time_ns >= p.last_ns
-        let delta_ms = if had_previous { (time_ns - p.last_ns) / 1000000 } else { 0 }
+        let elapsed_ns = if had_previous { time_ns - p.last_ns } else { 0 }
+        let paused_ns = p.paused_total_ns - p.paused_total_at_last_ns
+        let delta_ms = if had_previous && elapsed_ns > paused_ns { (elapsed_ns - paused_ns) / 1000000 } else { 0 }
         if p.first_ns == 0 { p.first_ns = time_ns }
         let correct = expected == typed
         p.attempts.push(KeyAttempt { expected: expected.clone(), typed: typed.clone(), correct, latency_ms: delta_ms })
@@ -71,6 +89,7 @@ pub fn practice_type(mut p: Practice, text: str, time_ns: u64) {
             if had_previous { p.error_time_ms += delta_ms; p.error_with_latency += 1 }
         }
         p.last_ns = time_ns
+        p.paused_total_at_last_ns = p.paused_total_ns
     }
 }
 
@@ -135,4 +154,19 @@ test "reinforcement text uses each weak key" {
     assert reinforcement_target("") == ""
     let target = reinforcement_target("s, ñ")
     assert target.contains("s s s") && target.contains("ñ ñ ñ")
+}
+
+test "pause time is excluded from WPM and key latency" {
+    let p = practice_new("abc")
+    practice_type(mut p, "a", 1000000000)
+    practice_type(mut p, "b", 1100000000)
+    practice_pause(mut p, 1200000000)
+    practice_type(mut p, "x", 1500000000)
+    assert practice_attempts(p) == 2
+    practice_resume(mut p, 2200000000)
+    practice_type(mut p, "c", 2300000000)
+    assert practice_done(p)
+    assert practice_active_ms(p) == 300
+    assert p.correct_time_ms == 300 && p.error_time_ms == 0
+    assert p.attempts[2].latency_ms == 200
 }
