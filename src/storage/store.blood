@@ -1,0 +1,238 @@
+namespace typing_tutor
+
+pub struct StoreSettings {
+    pub theme: str
+    pub physical_layout: str
+    pub show_hands: bool
+    pub penalty_k: f64
+    pub sound_enabled: bool
+}
+
+pub struct StoreSession {
+    pub started_at: i64
+    pub ended_at: i64
+    pub mode: str
+    pub lang: str
+    pub layout: str
+    pub lesson_id: str
+    pub raw_wpm: f64
+    pub penalized_wpm: f64
+    pub score: i64
+    pub accuracy: f64
+    pub correct_chars: i64
+    pub error_count: i64
+    pub total_attempts: i64
+    pub active_time_ms: i64
+    pub correct_time_ms: i64
+    pub error_time_ms: i64
+    pub ignored_backspace_count: i64
+    pub penalty_k: f64
+}
+
+/// Open the local database and apply each schema change once.
+pub fn store_open(path: str) -> bsqlite.Database needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    errdefer bsqlite.Database.close(move db)
+    store_migrate(mut db)?
+    move db
+}
+
+pub fn store_migrate(mut db: bsqlite.Database) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let version_row = db.query("PRAGMA user_version")?
+    let .Some(cell) = version_row.cell(0, 0) else { fail bsqlite.Error.Corrupt }
+    let .Some(version) = cell.as_i64() else { fail bsqlite.Error.Corrupt }
+    if version == 1 { return }
+    if version != 0 { fail bsqlite.Error.Unsupported }
+
+    db.transaction_immediate(|mut tx: bsqlite.Database| -> () {
+        let _ = tx.exec("""
+            CREATE TABLE settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                theme TEXT NOT NULL DEFAULT 'dark',
+                physical_layout TEXT NOT NULL DEFAULT 'us_ansi',
+                show_hands INTEGER NOT NULL DEFAULT 1,
+                penalty_k REAL NOT NULL DEFAULT 1.5,
+                sound_enabled INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO settings (id) VALUES (1);
+            CREATE TABLE sessions (
+                id INTEGER PRIMARY KEY,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER NOT NULL,
+                mode TEXT NOT NULL,
+                lang TEXT NOT NULL,
+                layout TEXT NOT NULL,
+                lesson_id TEXT,
+                raw_wpm REAL NOT NULL,
+                penalized_wpm REAL NOT NULL,
+                score INTEGER NOT NULL,
+                score_formula_version INTEGER NOT NULL,
+                accuracy REAL NOT NULL,
+                correct_chars INTEGER NOT NULL,
+                error_count INTEGER NOT NULL,
+                total_attempts INTEGER NOT NULL,
+                active_time_ms INTEGER NOT NULL,
+                correct_time_ms INTEGER NOT NULL,
+                error_time_ms INTEGER NOT NULL,
+                ignored_backspace_count INTEGER NOT NULL,
+                penalty_k REAL NOT NULL
+            );
+            CREATE TABLE key_stats (
+                key_id TEXT NOT NULL,
+                lang TEXT NOT NULL,
+                layout TEXT NOT NULL,
+                attempts INTEGER NOT NULL,
+                errors INTEGER NOT NULL,
+                correct_time_ms INTEGER NOT NULL,
+                error_time_ms INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (key_id, lang, layout)
+            );
+            CREATE TABLE session_keys (
+                session_id INTEGER NOT NULL REFERENCES sessions(id),
+                key_id TEXT NOT NULL,
+                attempts INTEGER NOT NULL,
+                errors INTEGER NOT NULL,
+                correct_time_ms INTEGER NOT NULL,
+                error_time_ms INTEGER NOT NULL,
+                PRIMARY KEY (session_id, key_id)
+            );
+            CREATE TABLE game_records (
+                mode TEXT NOT NULL,
+                lang TEXT NOT NULL,
+                best_score INTEGER NOT NULL,
+                best_wpm REAL NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (mode, lang)
+            );
+            PRAGMA user_version = 1;
+        """)?
+    })?
+}
+
+pub fn store_settings(mut db: bsqlite.Database) -> StoreSettings needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rows = db.query("SELECT theme, physical_layout, show_hands, penalty_k, sound_enabled FROM settings WHERE id = 1")?
+    let .Some(theme_cell) = rows.cell(0, 0) else { fail bsqlite.Error.Corrupt }
+    let .Some(layout_cell) = rows.cell(0, 1) else { fail bsqlite.Error.Corrupt }
+    let .Some(hands_cell) = rows.cell(0, 2) else { fail bsqlite.Error.Corrupt }
+    let .Some(penalty_cell) = rows.cell(0, 3) else { fail bsqlite.Error.Corrupt }
+    let .Some(sound_cell) = rows.cell(0, 4) else { fail bsqlite.Error.Corrupt }
+    let .Some(theme) = theme_cell.as_str() else { fail bsqlite.Error.Corrupt }
+    let .Some(physical_layout) = layout_cell.as_str() else { fail bsqlite.Error.Corrupt }
+    let .Some(show_hands) = hands_cell.as_bool() else { fail bsqlite.Error.Corrupt }
+    let .Some(penalty_k) = penalty_cell.as_f64() else { fail bsqlite.Error.Corrupt }
+    let .Some(sound_enabled) = sound_cell.as_bool() else { fail bsqlite.Error.Corrupt }
+    StoreSettings { theme: theme.clone(), physical_layout: physical_layout.clone(), show_hands, penalty_k, sound_enabled }
+}
+
+pub fn store_update_settings(mut db: bsqlite.Database, settings: StoreSettings) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec_params(
+        "UPDATE settings SET theme = ?, physical_layout = ?, show_hands = ?, penalty_k = ?, sound_enabled = ? WHERE id = 1",
+        [bsqlite.OwnedVal.text(settings.theme), bsqlite.OwnedVal.text(settings.physical_layout),
+         bsqlite.OwnedVal.bool(settings.show_hands), .Real(settings.penalty_k), bsqlite.OwnedVal.bool(settings.sound_enabled)],
+    )?
+}
+
+pub fn store_add_session(mut db: bsqlite.Database, session: StoreSession) -> i64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec_params(
+        "INSERT INTO sessions (started_at, ended_at, mode, lang, layout, lesson_id, raw_wpm, penalized_wpm, score, score_formula_version, accuracy, correct_chars, error_count, total_attempts, active_time_ms, correct_time_ms, error_time_ms, ignored_backspace_count, penalty_k) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [.Int(session.started_at), .Int(session.ended_at), bsqlite.OwnedVal.text(session.mode),
+         bsqlite.OwnedVal.text(session.lang), bsqlite.OwnedVal.text(session.layout), bsqlite.OwnedVal.text(session.lesson_id),
+         .Real(session.raw_wpm), .Real(session.penalized_wpm), .Int(session.score), .Real(session.accuracy),
+         .Int(session.correct_chars), .Int(session.error_count), .Int(session.total_attempts), .Int(session.active_time_ms),
+         .Int(session.correct_time_ms), .Int(session.error_time_ms), .Int(session.ignored_backspace_count), .Real(session.penalty_k)],
+    )?
+    db.last_insert_rowid()
+}
+
+pub fn store_add_session_with_keys(mut db: bsqlite.Database, session: StoreSession, attempts: [KeyAttempt]) -> i64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    db.transaction_immediate(|mut tx: bsqlite.Database| -> i64 {
+        let id = store_add_session(mut tx, session)?
+        for attempt in attempts {
+            let errors = if attempt.correct { 0 } else { 1 }
+            let correct_ms = if attempt.correct { attempt.latency_ms.to_i64() } else { 0 }
+            let error_ms = if attempt.correct { 0 } else { attempt.latency_ms.to_i64() }
+            let _ = tx.exec_params(
+                "INSERT INTO session_keys (session_id, key_id, attempts, errors, correct_time_ms, error_time_ms) VALUES (?, ?, 1, ?, ?, ?) ON CONFLICT(session_id, key_id) DO UPDATE SET attempts = attempts + 1, errors = errors + excluded.errors, correct_time_ms = correct_time_ms + excluded.correct_time_ms, error_time_ms = error_time_ms + excluded.error_time_ms",
+                [.Int(id), bsqlite.OwnedVal.text(attempt.expected), .Int(errors), .Int(correct_ms), .Int(error_ms)],
+            )?
+            let _ = tx.exec_params(
+                "INSERT INTO key_stats (key_id, lang, layout, attempts, errors, correct_time_ms, error_time_ms, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?) ON CONFLICT(key_id, lang, layout) DO UPDATE SET attempts = attempts + 1, errors = errors + excluded.errors, correct_time_ms = correct_time_ms + excluded.correct_time_ms, error_time_ms = error_time_ms + excluded.error_time_ms, updated_at = excluded.updated_at",
+                [bsqlite.OwnedVal.text(attempt.expected), bsqlite.OwnedVal.text(session.lang),
+                 bsqlite.OwnedVal.text(session.layout), .Int(errors), .Int(correct_ms), .Int(error_ms), .Int(session.ended_at)],
+            )?
+        }
+        id
+    })?
+}
+
+pub fn store_session_count(mut db: bsqlite.Database) -> i64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rows = db.query("SELECT count(*) FROM sessions")?
+    let .Some(cell) = rows.cell(0, 0) else { fail bsqlite.Error.Corrupt }
+    let .Some(count) = cell.as_i64() else { fail bsqlite.Error.Corrupt }
+    count
+}
+
+pub fn store_weak_keys(mut db: bsqlite.Database) -> str needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rows = db.query("SELECT key_id FROM key_stats WHERE attempts >= 2 AND errors > 0 ORDER BY (errors * 1.0 / attempts) DESC, errors DESC LIMIT 5")?
+    let keys = Vec.new<str>()
+    for i in 0..rows.len() {
+        let .Some(cell) = rows.cell(i, 0) else { fail bsqlite.Error.Corrupt }
+        let .Some(key) = cell.as_str() else { fail bsqlite.Error.Corrupt }
+        keys.push(key.clone())
+    }
+    std.text.join(keys, ", ")
+}
+
+test "migration persists settings and survives reopen" {
+    provide { std.sys.MemFs } {
+        {
+            let db = store_open("/typing_tutor.db")?
+            defer bsqlite.Database.close(move db)
+            assert (db.query("PRAGMA user_version")?).cell(0, 0) is .Some(v) && v.as_i64() == .Some(1)
+            store_update_settings(mut db, StoreSettings {
+                theme: "light", physical_layout: "latam", show_hands: false, penalty_k: 2.0, sound_enabled: true,
+            })?
+        }
+
+        let reopened = store_open("/typing_tutor.db")?
+        defer bsqlite.Database.close(move reopened)
+        let settings = store_settings(mut reopened)?
+        assert settings.theme == "light" && settings.physical_layout == "latam"
+        assert !settings.show_hands && settings.penalty_k == 2.0 && settings.sound_enabled
+    }
+}
+
+test "completed sessions remain after reopen" {
+    provide { std.sys.MemFs } {
+        {
+            let db = store_open("/sessions.db")?
+            defer bsqlite.Database.close(move db)
+            let keys = [
+                KeyAttempt { expected: "a", typed: "a", correct: true, latency_ms: 0 },
+                KeyAttempt { expected: "s", typed: "x", correct: false, latency_ms: 120 },
+                KeyAttempt { expected: "s", typed: "s", correct: true, latency_ms: 80 },
+            ]
+            let id = store_add_session_with_keys(mut db, StoreSession {
+                started_at: 1000, ended_at: 31000, mode: "lesson", lang: "es", layout: "us_ansi",
+                lesson_id: "home_row", raw_wpm: 28.0, penalized_wpm: 25.0, score: 82,
+                accuracy: 0.9, correct_chars: 50, error_count: 5, total_attempts: 55,
+                active_time_ms: 30000, correct_time_ms: 26000, error_time_ms: 4000,
+                ignored_backspace_count: 2, penalty_k: 1.5,
+            }, keys)?
+            assert id == 1
+        }
+        let reopened = store_open("/sessions.db")?
+        defer bsqlite.Database.close(move reopened)
+        assert store_session_count(mut reopened)? == 1
+        let rows = reopened.query("SELECT score, ignored_backspace_count FROM sessions WHERE id = 1")?
+        assert rows.cell(0, 0) is .Some(v) && v.as_i64() == .Some(82)
+        assert rows.cell(0, 1) is .Some(v) && v.as_i64() == .Some(2)
+        let key = reopened.query("SELECT attempts, errors, correct_time_ms, error_time_ms FROM key_stats WHERE key_id = 's'")?
+        assert key.cell(0, 0) is .Some(v) && v.as_i64() == .Some(2)
+        assert key.cell(0, 1) is .Some(v) && v.as_i64() == .Some(1)
+        assert key.cell(0, 2) is .Some(v) && v.as_i64() == .Some(80)
+        assert key.cell(0, 3) is .Some(v) && v.as_i64() == .Some(120)
+        assert store_weak_keys(mut reopened)? == "s"
+    }
+}

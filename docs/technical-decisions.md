@@ -27,4 +27,10 @@ La prueba automatizada valida que el registro distingue texto confirmado y compo
 
 ## Limitaciones y siguiente decisión
 
-La ejecución directa del binario desde el proceso de herramientas falló por `IOSurface`; el lanzamiento gráfico del paquete `.app` sí abrió la ventana. Faltan pruebas de dead keys, repetición y caracteres extendidos de la matriz. El motor actual cuenta `Text` confirmado y usa `Composing` solo como indicador; debe ratificarse con eventos reales para español extendido. El teclado US ANSI muestra la tecla física `; :`, mientras el texto objetivo puede contener `ñ`. La variante LATAM requiere validación física. El core básico está implementado; SQLite, refuerzo, juegos y distribución final siguen pendientes.
+La ejecución directa del binario desde el proceso de herramientas falló por `IOSurface`; el lanzamiento gráfico del paquete `.app` sí abrió la ventana. Faltan pruebas de dead keys, repetición y caracteres extendidos de la matriz. El motor actual cuenta `Text` confirmado y usa `Composing` solo como indicador; debe ratificarse con eventos reales para español extendido. El teclado US ANSI muestra la tecla física `; :`, mientras el texto objetivo puede contener `ñ`. La variante LATAM requiere validación física. Juegos y distribución final siguen pendientes.
+
+## Avance de persistencia (2026-12-31)
+
+`bsqlite` se añadió desde el tag v0.0.28 de Blood. La migración `user_version = 1` crea `settings`, `sessions`, `key_stats`, `session_keys` y `game_records`. La base vive en `~/Library/Application Support/Typing Tutor/data.db`. La escritura de una sesión y sus agregados por tecla usa una transacción. La app guarda preferencias al cambiarlas y solo guarda sesiones al terminarlas. La prueba de SQLite cierra y reabre la base para comprobar ajustes, sesión y estadísticas por tecla. Una prueba de la app empaquetada completó una lección y confirmó que el contador de sesiones persiste tras reiniciar.
+
+El refuerzo se genera a partir de teclas con al menos dos intentos y algún error. Faltan calibración del umbral, historial detallado, exportación y reconstrucción automática de agregados.

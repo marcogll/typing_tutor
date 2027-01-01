@@ -11,6 +11,7 @@ enum Action {
     Settings
     Start
     Next
+    Reinforce
     Focus
     Language
     Keyboard
@@ -28,6 +29,11 @@ struct AppState {
     lesson: u64 = 0
     practice: Practice = Practice {}
     composing: str = ""
+    db_path: str = ""
+    storage_ok: bool = false
+    session_count: i64 = 0
+    weak_keys: str = ""
+    reinforcement: bool = false
 }
 
 fn color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
@@ -113,7 +119,7 @@ fn draw_sidebar(s: AppState, mut v: ui.View<Action>) {
         action_button(mut v, "games", "Juegos", s.page is .Games, s.light, .Games)
         action_button(mut v, "settings", "Ajustes", s.page is .Settings, s.light, .Settings)
         v.spacer("space", .Fixed(1.0), .Fixed(20.0))
-        v.text("version", "BLOOD 0.0.28  ·  LOCAL", small)
+        v.text("version", if s.storage_ok { "DATOS LOCALES" } else { "DATOS EN MEMORIA" }, small)
     }
 }
 fn draw_home(s: AppState, mut v: ui.View<Action>) {
@@ -137,7 +143,10 @@ fn draw_home(s: AppState, mut v: ui.View<Action>) {
         v.row("cards", ui.Box { gap: 14.0 }) { mut v =>
             v.col("weak", ui.Box { w: .Fill, gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
                 v.text("tag", "TECLAS DÉBILES", tag)
-                v.text("desc", "Aparecerán al terminar tus primeras prácticas.", body)
+                v.text("desc", if s.weak_keys.is_empty() {
+                    "${s.session_count} ${if s.session_count == 1 { "sesión completada" } else { "sesiones completadas" }}. Sigue practicando para detectar teclas débiles."
+                } else { "Teclas para reforzar: ${s.weak_keys}" }, body)
+                if !s.weak_keys.is_empty() { action_button(mut v, "reinforce", "Practicar teclas débiles", false, s.light, .Reinforce) }
             }
             v.col("focus", ui.Box { w: .Fill, gap: 8.0, style: panel_style(mut v, s.light) }) { mut v =>
                 v.text("tag", "TU ENFOQUE", tag)
@@ -216,8 +225,8 @@ fn draw_lesson(s: AppState, mut v: ui.View<Action>) {
     let page_width = std.num.min(preferred, std.num.max(500.0, v.vp().w - 250.0))
     let width = if cursor < target.len() { std.text.scalar_len(target.byte(cursor)) } else { 0 }
     v.col("lesson", ui.Box { w: .Fixed(page_width), gap: 19.0 }) { mut v =>
-        v.text("tag", "LECCIÓN 0${s.lesson + 1}  /  ${language_name(s.language)}  /  ${keyboard_name(s.keyboard)}", caption)
-        v.text("heading", lesson_name(s.language, s.lesson), heading)
+        v.text("tag", if s.reinforcement { "REFUERZO  /  ${language_name(s.language)}  /  ${keyboard_name(s.keyboard)}" } else { "LECCIÓN 0${s.lesson + 1}  /  ${language_name(s.language)}  /  ${keyboard_name(s.keyboard)}" }, caption)
+        v.text("heading", if s.reinforcement { "Practica tus teclas débiles" } else { lesson_name(s.language, s.lesson) }, heading)
         v.row("metrics", ui.Box { gap: 9.0, style: panel_style(mut v, s.light) }) { mut v =>
             metric(mut v, "raw", "WPM BRUTO", "${practice_raw_wpm(s.practice).round().to_u64()}", s.light)
             metric(mut v, "net", "WPM NETO", "${practice_penalized_wpm(s.practice, 1.5).round().to_u64()}", s.light)
@@ -271,6 +280,7 @@ fn draw_results(s: AppState, mut v: ui.View<Action>) {
         v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
             action_button(mut v, "retry", "Repetir lección", false, s.light, .Start)
             action_button(mut v, "next", "Siguiente lección  →", true, s.light, .Next)
+            if !s.weak_keys.is_empty() { action_button(mut v, "reinforce", "Practicar teclas débiles", false, s.light, .Reinforce) }
         }
     }
 }
@@ -280,7 +290,8 @@ fn draw_other(s: AppState, mut v: ui.View<Action>) {
     v.col("other", ui.Box { gap: 18.0 }) { mut v =>
         if s.page is .Stats {
             v.text("heading", "Estadísticas", h)
-            v.text("body", "Completa lecciones para ver evolución, precisión y teclas débiles.", body)
+            v.text("body", "${s.session_count} sesiones guardadas. El historial detallado está en desarrollo.", body)
+            if !s.weak_keys.is_empty() { v.text("weak", "Teclas débiles: ${s.weak_keys}", body) }
         } else if s.page is .Games {
             v.text("heading", "Juegos de precisión", h)
             v.text("body", "Lluvia de palabras · Contrarreloj · Racha sin errores", body)
@@ -310,27 +321,84 @@ fn draw_app(s: AppState, mut v: ui.View<Action>) {
         }
     }
 }
-fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.Cmds<Action> {
+fn persist_settings(s: AppState) -> bool needs { std.sys.Fs } {
+    if s.db_path.is_empty() { return false }
+    try {
+        let db = store_open(s.db_path)?
+        defer bsqlite.Database.close(move db)
+        let previous = store_settings(mut db)?
+        store_update_settings(mut db, StoreSettings {
+            theme: if s.light { "light" } else { "dark" },
+            physical_layout: if s.keyboard is .Us { "us_ansi" } else { "latam" },
+            show_hands: s.hands, penalty_k: previous.penalty_k,
+            sound_enabled: previous.sound_enabled,
+        })?
+        true
+    } catch { e => { dbg(e); false } }
+}
+fn save_completed_session(mut s: AppState) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    if s.db_path.is_empty() { return false }
+    try {
+        let db = store_open(s.db_path)?
+        defer bsqlite.Database.close(move db)
+        let saved = store_settings(mut db)?
+        let ended_at = std.sys.Clock.wall().ns
+        let active_ms = practice_active_ms(s.practice).to_i64()
+        let _ = store_add_session_with_keys(mut db, StoreSession {
+            started_at: ended_at - active_ms * 1000000, ended_at,
+            mode: if s.reinforcement { "reinforcement" } else { "lesson" }, lang: if s.language is .Es { "es" } else { "en" },
+            layout: if s.keyboard is .Us { "us_ansi" } else { "latam" },
+            lesson_id: if s.reinforcement { "weak_keys" } else { "lesson_${s.lesson + 1}" },
+            raw_wpm: practice_raw_wpm(s.practice),
+            penalized_wpm: practice_penalized_wpm(s.practice, saved.penalty_k),
+            score: practice_score(s.practice, saved.penalty_k, 30.0).to_i64(),
+            accuracy: practice_accuracy(s.practice),
+            correct_chars: s.practice.correct_chars.to_i64(),
+            error_count: s.practice.error_count.to_i64(),
+            total_attempts: practice_attempts(s.practice).to_i64(),
+            active_time_ms: active_ms,
+            correct_time_ms: s.practice.correct_time_ms.to_i64(),
+            error_time_ms: s.practice.error_time_ms.to_i64(),
+            ignored_backspace_count: s.practice.ignored_backspace_count.to_i64(),
+            penalty_k: saved.penalty_k,
+        }, s.practice.attempts.view_of())?
+        s.weak_keys = store_weak_keys(mut db)?
+        true
+    } catch { e => { dbg(e); false } }
+}
+fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.Cmds<Action> needs { std.sys.Fs, std.sys.Clock } {
     match msg {
         .Home => s.page = .Home
         .Stats => s.page = .Stats
         .Games => s.page = .Games
         .Settings => s.page = .Settings
         .Language => s.language = if s.language is .Es { .En } else { .Es }
-        .Keyboard => s.keyboard = if s.keyboard is .Us { .Latam } else { .Us }
-        .Theme => s.light = !s.light
-        .Hands => s.hands = !s.hands
+        .Keyboard => { s.keyboard = if s.keyboard is .Us { .Latam } else { .Us }; s.storage_ok = persist_settings(s) }
+        .Theme => { s.light = !s.light; s.storage_ok = persist_settings(s) }
+        .Hands => { s.hands = !s.hands; s.storage_ok = persist_settings(s) }
         .Start => {
+            s.reinforcement = false
             s.practice = practice_new(lesson_target(s.language, s.lesson))
             s.composing = ""
             s.page = .Lesson
             cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
         }
         .Next => {
+            s.reinforcement = false
             s.lesson = if s.lesson < 2 { s.lesson + 1 } else { 0 }
             s.practice = practice_new(lesson_target(s.language, s.lesson))
             s.page = .Lesson
             cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
+        }
+        .Reinforce => {
+            let target = reinforcement_target(s.weak_keys)
+            if !target.is_empty() {
+                s.reinforcement = true
+                s.practice = practice_new(target)
+                s.composing = ""
+                s.page = .Lesson
+                cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
+            }
         }
         .Focus => cmds.focus(ui.key("root").child("main").child("lesson").child("capture"))
         .Input { kind, time_ns } => {
@@ -341,13 +409,36 @@ fn on_app(mut s: AppState, move msg: Action, move cmds: ui.Cmds<Action>) -> ui.C
                 .Composing { text, .. } => s.composing = text.clone()
                 _ => {}
             }
-            if practice_done(s.practice) { s.page = .Results }
+            if practice_done(s.practice) {
+                s.storage_ok = save_completed_session(mut s)
+                if s.storage_ok { s.session_count += 1 }
+                s.page = .Results
+            }
         }
     }
     move cmds
 }
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("Typing Tutor", 1180.0, 820.0, AppState {}, draw_app, on_app) }
+    let db_path = provide { std.sys.Env.Snapshot } {
+        if std.sys.home_dir() is .Some(home) { "$home/Library/Application Support/Typing Tutor/data.db" } else { "" }
+    }
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let initial = if db_path.is_empty() { AppState {} } else {
+            try {
+                let db = store_open(db_path)?
+                defer bsqlite.Database.close(move db)
+                let saved = store_settings(mut db)?
+                let session_count = store_session_count(mut db)?
+                let weak_keys = store_weak_keys(mut db)?
+                AppState {
+                    keyboard: if saved.physical_layout == "latam" { .Latam } else { .Us },
+                    light: saved.theme == "light", hands: saved.show_hands,
+                    db_path: db_path.clone(), storage_ok: true, session_count, weak_keys,
+                }
+            } catch { e => { dbg(e); AppState { db_path: db_path.clone() } } }
+        }
+        provide { ui.WindowHost } { ui.run("Typing Tutor", 1180.0, 820.0, move initial, draw_app, on_app) }
+    }
 }
 
 test "keyboard stays inside normal and wide lesson windows" {

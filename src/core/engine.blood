@@ -1,5 +1,12 @@
 namespace typing_tutor
 
+pub struct KeyAttempt {
+    pub expected: str
+    pub typed: str
+    pub correct: bool
+    pub latency_ms: u64
+}
+
 /// Pure evaluation state. Cursor is a UTF-8 byte offset into target.
 pub struct Practice {
     pub target: str = ""
@@ -15,9 +22,20 @@ pub struct Practice {
     pub error_time_ms: u64 = 0
     pub correct_with_latency: u64 = 0
     pub error_with_latency: u64 = 0
+    pub attempts: Vec<KeyAttempt> = []
 }
 
 pub fn practice_new(target: str) -> Practice { Practice { target: target.clone() } }
+
+pub fn reinforcement_target(weak_keys: str) -> str {
+    let target = ""
+    for key in weak_keys.split(", ") {
+        if key.is_empty() { continue }
+        if !target.is_empty() { target.push("  ") }
+        target.push("${key} ${key} ${key}  ${key}a${key}")
+    }
+    target
+}
 
 pub fn practice_done(p: Practice) -> bool { p.cursor >= p.target.len() && p.target.len() > 0 }
 
@@ -34,10 +52,14 @@ pub fn practice_type(mut p: Practice, text: str, time_ns: u64) {
         if practice_done(p) { break }
         let width = std.text.scalar_len(text.byte(at))
         let typed = text[at..at + width]
+        let expected_width = std.text.scalar_len(p.target.byte(p.cursor))
+        let expected = p.target[p.cursor..p.cursor + expected_width]
         let had_previous = p.last_ns > 0 && time_ns >= p.last_ns
         let delta_ms = if had_previous { (time_ns - p.last_ns) / 1000000 } else { 0 }
         if p.first_ns == 0 { p.first_ns = time_ns }
-        if p.target[p.cursor..].starts_with(typed) {
+        let correct = expected == typed
+        p.attempts.push(KeyAttempt { expected: expected.clone(), typed: typed.clone(), correct, latency_ms: delta_ms })
+        if correct {
             p.cursor += width
             p.correct_chars += 1
             p.streak += 1
@@ -87,6 +109,9 @@ test "correct text advances and an error stays recorded" {
     practice_type(mut p, "iño", 1200000000)
     assert practice_done(p)
     assert p.correct_chars == 4 && p.error_count == 1
+    assert p.attempts.len() == 5
+    assert p.attempts[1].expected == "i" && p.attempts[1].typed == "x" && !p.attempts[1].correct
+    assert p.attempts[4].expected == "o" && p.attempts[4].correct
 }
 
 test "backspace cannot change evaluated attempts or cursor" {
@@ -104,4 +129,10 @@ test "empty session and zero time have zero WPM" {
     practice_type(mut p, "a", 1000000000)
     assert practice_raw_wpm(p) == 0.0
     assert practice_score(p, 1.5, 30.0) <= 100
+}
+
+test "reinforcement text uses each weak key" {
+    assert reinforcement_target("") == ""
+    let target = reinforcement_target("s, ñ")
+    assert target.contains("s s s") && target.contains("ñ ñ ñ")
 }
